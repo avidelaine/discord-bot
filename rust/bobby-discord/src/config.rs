@@ -12,6 +12,8 @@ pub struct Config {
     pub text_channel: String,
     /// Base URL of the voice service (TTS).
     pub voice_url: String,
+    /// llama-server (`LLM_URL`, default :8080): writes the meeting summaries.
+    pub llm_url: String,
     /// Silence that ends a sentence (`RECORD_SILENCE_MS`).
     pub silence_ms: u64,
     pub super_admins: Vec<u64>,
@@ -61,6 +63,7 @@ impl Config {
             guild_id: need("GUILD_ID")?.parse().ok().filter(|&g: &u64| g > 0).ok_or_else(|| "GUILD_ID is not a valid id".to_string())?,
             text_channel: get("TEXT_CHANNEL").unwrap_or_default(),
             voice_url: get("VOICE_URL").filter(|v| !v.is_empty()).unwrap_or_else(|| "http://127.0.0.1:3000".into()),
+            llm_url: get("LLM_URL").filter(|v| !v.is_empty()).unwrap_or_else(|| "http://127.0.0.1:8080".into()),
             silence_ms: get("RECORD_SILENCE_MS").and_then(|v| v.trim().parse().ok()).unwrap_or(600),
             super_admins: get("SUPER_ADMINS")
                 .map(|s| s.split(',').filter_map(|x| x.trim().parse::<u64>().ok()).filter(|&n| n > 0).collect())

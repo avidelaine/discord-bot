@@ -58,6 +58,8 @@ pub struct Bot {
     mix_track: Mutex<Option<songbird::tracks::TrackHandle>>,
     /// `ready` fires again on a gateway re-identify: Hello and acks go out once per process.
     hello_sent: AtomicBool,
+    /// The meeting being recorded, if any (see `meeting_glue`).
+    pub meeting: Mutex<Option<Arc<crate::meeting::Meeting>>>,
 }
 
 impl Bot {
@@ -160,6 +162,7 @@ impl Bot {
     }
 
     pub async fn leave(self: &Arc<Self>) {
+        crate::meeting_glue::stop(self, false).await;
         crate::alone::reset(self);
         speech::stop_all(self);
         let _ = self.songbird.remove(self.guild).await;
@@ -174,6 +177,9 @@ impl Bot {
     async fn on_command(self: &Arc<Self>, cmd: CommandInteraction) {
         let user = cmd.user.id;
         let text = self.text_for(cmd.channel_id);
+        if cmd.data.name == "reunion" {
+            return self.on_meeting_command(cmd).await;
+        }
         if cmd.data.name == "join" {
             let mut st = self.state.lock().unwrap();
             st.text_channel = Some(text);
@@ -222,6 +228,30 @@ impl Bot {
             if let Err(e) = cmd.create_followup(&self.http, f).await {
                 eprintln!("[command] follow-up failed: {e}");
             }
+        }
+    }
+
+    /// `/reunion action:<debut|fin|sans-moi|avec-moi>`: handled here, the brain is not involved.
+    async fn on_meeting_command(self: &Arc<Self>, cmd: CommandInteraction) {
+        use crate::meeting::Command as M;
+        let action = cmd.data.options.first().and_then(|o| o.value.as_str()).unwrap_or("");
+        let what = match action {
+            "debut" => Some(M::Start),
+            "fin" => Some(M::Stop),
+            "sans-moi" => Some(M::OptOut),
+            "avec-moi" => Some(M::OptIn),
+            _ => None,
+        };
+        // Joining voice can take longer than Discord's 3 s: answer "thinking" first, then edit.
+        if let Err(e) = cmd.defer_ephemeral(&self.http).await {
+            return eprintln!("[command] defer failed: {e}");
+        }
+        let text = match what {
+            Some(w) => crate::meeting_glue::command(self, cmd.user.id, w, Some(cmd.channel_id)).await,
+            None => "Action inconnue.".into(),
+        };
+        if let Err(e) = cmd.edit_response(&self.http, serenity::all::EditInteractionResponse::new().content(text)).await {
+            eprintln!("[command] reply failed: {e}");
         }
     }
 
@@ -301,6 +331,14 @@ impl EventHandler for Handler {
             CreateCommand::new("join").description("Bobby rejoint ton salon vocal"),
             CreateCommand::new("leave").description("Bobby quitte le vocal"),
             CreateCommand::new("surnoms").description("Qui a quel surnom (super admin)"),
+            CreateCommand::new("reunion").description("Compte rendu de réunion : Bobby enregistre, transcrit et résume").add_option(
+                serenity::all::CreateCommandOption::new(serenity::all::CommandOptionType::String, "action", "Que faire")
+                    .required(true)
+                    .add_string_choice("début : lancer l'enregistrement", "debut")
+                    .add_string_choice("fin : arrêter et résumer", "fin")
+                    .add_string_choice("sans-moi : ne pas m'enregistrer", "sans-moi")
+                    .add_string_choice("avec-moi : m'enregistrer à nouveau", "avec-moi"),
+            ),
         ];
         if let Err(e) = bot.guild.set_commands(&bot.http, cmds).await {
             eprintln!("[discord] registering commands failed: {e}");
@@ -311,6 +349,7 @@ impl EventHandler for Handler {
         if let Some(bot) = self.0.get() {
             if new.guild_id == Some(bot.guild) {
                 crate::alone::on_voice_update(bot);
+                crate::meeting_glue::on_voice_update(bot);
             }
         }
     }
@@ -378,6 +417,7 @@ pub async fn run_until(
         next_id: AtomicU64::new(1),
         mix_track: Mutex::new(None),
         hello_sent: AtomicBool::new(false),
+        meeting: Mutex::new(None),
     });
     let _ = slot.set(bot.clone());
     on_bot(bot.clone());
@@ -406,18 +446,19 @@ async fn load_local_engines(models: std::path::PathBuf, shared: Option<Arc<bobby
             None => Arc::new(bobby_infer::SttSlot::loaded(bobby_infer::Stt::from_addr("local", &models).map_err(|e| format!("stt: {e}"))?)),
         };
         let root = models.parent().map(|p| p.to_path_buf());
-        let listener = Listener::new(stt, Some(&models.join("wakeword")), wake_threshold(), root);
+        let listener = Listener::new(stt.clone(), Some(&models.join("wakeword")), wake_threshold(), root);
         let tts = match shared_tts {
             Some(slot) => slot,
             None => Arc::new(OnceLock::from(bobby_infer::Tts::from_addr("local", &models).map_err(|e| format!("tts: {e}"))?)),
         };
-        Ok::<_, String>((listener, tts))
+        Ok::<_, String>((listener, tts, stt))
     })
     .await
     .map_err(|e| e.to_string())
     .and_then(|r| r);
     match loaded {
-        Ok((listener, tts)) => {
+        Ok((listener, tts, stt)) => {
+            let _ = crate::meeting_glue::LOCAL_STT.set(stt);
             let _ = receive::LOCAL_LISTENER.set(Arc::new(listener));
             let _ = crate::speech::LOCAL_TTS.set(tts);
         }

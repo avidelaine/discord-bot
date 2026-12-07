@@ -20,7 +20,13 @@ symphonia = { version = "0.5", default-features = false, features = ["pcm", "wav
 rubato = { workspace = true }
 tokio-tungstenite = { version = "0.26", features = ["rustls-tls-webpki-roots"] }
 futures-util = "0.3"
+chrono = { workspace = true }
+hound = "3.5"
 
 [features]
 local-stt = ["bobby-infer/ct2"]
 local-tts = ["bobby-infer/piper"]
+
+[[example]]
+name = "meeting_replay"
+required-features = ["local-stt", "local-tts"]

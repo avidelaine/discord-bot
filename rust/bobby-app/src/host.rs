@@ -417,6 +417,7 @@ impl Host {
             let (stt, tts) = (&self.cfg.models.stt, &self.cfg.models.tts);
             dc.voice_url = if local(stt) && local(tts) { "local".into() } else if local(stt) { tts.clone() } else { stt.clone() };
             dc.models_dir = self.cfg.models_dir();
+            dc.llm_url = self.cfg.models.llm.clone();
             dc.shared_stt = local(&dc.voice_url).then(|| self.bridge.stt_slot());
             dc.shared_tts = local(&dc.voice_url).then(|| self.bridge.tts_slot());
             let (to_client, from_brain) = mpsc::unbounded_channel();

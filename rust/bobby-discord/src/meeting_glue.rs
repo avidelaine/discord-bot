@@ -152,20 +152,30 @@ pub async fn stop(bot: &Arc<Bot>, speak: bool) {
         let llm = bobby_infer::HttpLlm::with_timeout(&bot.cfg.llm_url, std::time::Duration::from_secs(120));
         let r = m.finish(&llm, "Qwen3-4B, local").await;
         eprintln!("[meeting] done: {} lines, drain {} ms, summary {} ms -> {}", r.lines, r.drain_ms, r.summary_ms, r.dir.display());
-        let mut text = r.summary_md.clone();
-        text += &format!("\nTranscription complète : `{}`", r.dir.join("transcript.md").display());
-        if text.chars().count() > 1990 {
-            text = text.chars().take(1900).collect::<String>() + &format!("…\n(suite dans `{}`)", r.dir.join("summary.md").display());
-        }
-        match UserId::new(m.starter).create_dm_channel(&bot.http).await {
-            Ok(dm) => {
-                if let Err(e) = dm.send_message(&bot.http, CreateMessage::new().content(text).allowed_mentions(CreateAllowedMentions::new())).await {
-                    eprintln!("[meeting] summary DM failed: {e}");
-                }
-            }
-            Err(e) => eprintln!("[meeting] summary DM failed: {e}"),
-        }
+        send_report(&bot.http, UserId::new(m.starter), &r.dir, &r.summary_md).await;
     });
+}
+
+/// DM: the summary as text (cut to Discord's 2 000 characters) with `summary.md` and `transcript.md` attached.
+pub async fn send_report(http: &serenity::http::Http, to: UserId, dir: &std::path::Path, summary_md: &str) {
+    let mut text: String = summary_md.chars().take(1800).collect();
+    if text.len() < summary_md.len() {
+        text += "…\n(la suite dans summary.md)";
+    }
+    let mut msg = CreateMessage::new().content(text).allowed_mentions(CreateAllowedMentions::new());
+    for f in ["summary.md", "transcript.md"] {
+        match serenity::all::CreateAttachment::path(dir.join(f)).await {
+            Ok(a) => msg = msg.add_file(a),
+            Err(e) => eprintln!("[meeting] cannot attach {f}: {e}"),
+        }
+    }
+    let sent = match to.create_dm_channel(http).await {
+        Ok(dm) => dm.send_message(http, msg).await.map(|_| ()),
+        Err(e) => Err(e),
+    };
+    if let Err(e) = sent {
+        eprintln!("[meeting] summary DM failed: {e}");
+    }
 }
 
 /// On every voice change: someone who joins the recorded channel mid-meeting is told, once.

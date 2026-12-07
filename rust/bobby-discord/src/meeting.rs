@@ -174,7 +174,8 @@ const SYSTEM: &str = "Tu rédiges le compte rendu d'une réunion à partir de sa
 N'invente rien : seulement ce qui a été dit. Écris en français, phrases courtes. \
 resume : 3 à 5 phrases sur l'essentiel. decisions : ce qui a été décidé. \
 actions : chaque tâche confiée, qui la fait (prénom tel qu'il apparaît) et pour quand si c'est dit, sinon \"\". \
-questions : ce qui reste ouvert ou sans réponse. Une liste peut être vide.";
+questions : ce qui reste ouvert ou sans réponse. Une liste peut être vide. \
+Au plus 8 éléments par liste, les plus importants, chacun en une phrase de moins de 20 mots.";
 
 /// Transcript lines grouped into chunks of at most `max` characters (a line is never split).
 pub fn chunks(lines: &[String], max: usize) -> Vec<String> {
@@ -192,7 +193,7 @@ pub fn chunks(lines: &[String], max: usize) -> Vec<String> {
 }
 
 async fn ask(llm: &impl Understand, user: String) -> Result<Summary, String> {
-    let v = llm.chat(&[ChatMsg::new("system", SYSTEM), ChatMsg::new("user", &user)], &summary_schema(), 1200).await.map_err(|e| e.to_string())?;
+    let v = llm.chat(&[ChatMsg::new("system", SYSTEM), ChatMsg::new("user", &user)], &summary_schema(), 2000).await.map_err(|e| e.to_string())?;
     serde_json::from_value(v).map_err(|e| format!("summary JSON: {e}"))
 }
 
@@ -207,13 +208,54 @@ pub async fn summarize(llm: &impl Understand, lines: &[Line]) -> Result<Summary,
     let mut partial = Vec::new();
     for (i, p) in parts.into_iter().enumerate() {
         let head = if n > 1 { format!("Partie {} sur {n} de la réunion.\n\n", i + 1) } else { String::new() };
-        partial.push(ask(llm, format!("{head}Transcription :\n{p}")).await?);
+        let q = format!("{head}Transcription :\n{p}");
+        // One retry: a cut or malformed answer is rare and rarely happens twice.
+        let s = match ask(llm, q.clone()).await {
+            Ok(s) => s,
+            Err(_) => ask(llm, q).await?,
+        };
+        partial.push(s);
     }
     if partial.len() == 1 {
         return Ok(partial.remove(0));
     }
     let json = serde_json::to_string(&partial).unwrap_or_default();
-    ask(llm, format!("Voici les comptes rendus des {n} parties d'une même réunion, dans l'ordre. Fusionne-les en un seul, sans doublons :\n{json}")).await
+    match ask(llm, format!("Voici les comptes rendus des {n} parties d'une même réunion, dans l'ordre. Fusionne-les en un seul, sans doublons :\n{json}")).await {
+        Ok(s) => Ok(s),
+        Err(e) => {
+            eprintln!("[meeting] merging the {n} partial summaries failed ({e}): keeping them side by side");
+            Ok(concat(partial))
+        }
+    }
+}
+
+/// The partial summaries one after the other, when the model cannot merge them.
+pub fn concat(parts: Vec<Summary>) -> Summary {
+    let mut out = Summary::default();
+    let n = parts.len();
+    for (i, p) in parts.into_iter().enumerate() {
+        out.resume += &format!("{}Partie {} sur {n} : {}", if i > 0 { "\n\n" } else { "" }, i + 1, p.resume.trim());
+        out.decisions.extend(p.decisions);
+        out.actions.extend(p.actions);
+        out.questions.extend(p.questions);
+    }
+    out
+}
+
+/// Writes `summary.md` in `dir` from the transcript; returns the summary, its Markdown and the time it took.
+pub async fn write_summary(dir: &Path, title: &str, lines: &[Line], duration: f64, llm: &impl Understand, engine: &str) -> (Result<Summary, String>, String, u128) {
+    let t = Instant::now();
+    let summary = summarize(llm, lines).await;
+    let ms = t.elapsed().as_millis();
+    let mut participants: Vec<String> = lines.iter().map(|l| l.name.clone()).collect();
+    participants.sort();
+    participants.dedup();
+    let md = match &summary {
+        Ok(s) => summary_md(title, s, &participants, duration, engine),
+        Err(e) => format!("# Compte rendu — {title}\n\nLe résumé a échoué ({e}). La transcription complète est dans transcript.md.\n"),
+    };
+    let _ = std::fs::write(dir.join("summary.md"), &md);
+    (summary, md, ms)
 }
 
 pub fn summary_md(title: &str, s: &Summary, participants: &[String], duration: f64, engine: &str) -> String {
@@ -456,17 +498,7 @@ impl Meeting {
         let _ = std::fs::remove_file(self.dir.join("transcript.jsonl"));
         // Transcribed audio is already gone (see `transcribe`): only sentences Whisper failed on remain.
         let _ = std::fs::remove_dir(self.dir.join("audio")); // only when empty
-        let t = Instant::now();
-        let summary = summarize(llm, &lines).await;
-        let summary_ms = t.elapsed().as_millis();
-        let mut participants: Vec<String> = lines.iter().map(|l| l.name.clone()).collect();
-        participants.sort();
-        participants.dedup();
-        let md = match &summary {
-            Ok(s) => summary_md(&self.title, s, &participants, duration, engine),
-            Err(e) => format!("# Compte rendu — {}\n\nLe résumé a échoué ({e}). La transcription complète est dans transcript.md.\n", self.title),
-        };
-        let _ = std::fs::write(self.dir.join("summary.md"), &md);
+        let (summary, md, summary_ms) = write_summary(&self.dir, &self.title, &lines, duration, llm, engine).await;
         Report { dir: self.dir.clone(), lines: lines.len(), duration, drain_ms, summary_ms, summary, summary_md: md }
     }
 }
@@ -654,6 +686,9 @@ mod tests {
         assert!(!r.dir.join("audio").exists(), "transcribed audio is deleted");
         assert!(std::fs::read_to_string(r.dir.join("summary.md")).unwrap().contains("| A | x |  |"));
         assert_eq!(*llm.0.lock().unwrap(), 1);
+        let c = concat(vec![Summary { resume: "a".into(), decisions: vec!["d1".into()], ..Default::default() }, Summary { resume: "b".into(), decisions: vec!["d2".into()], ..Default::default() }]);
+        assert_eq!(c.resume, "Partie 1 sur 2 : a\n\nPartie 2 sur 2 : b");
+        assert_eq!(c.decisions, ["d1", "d2"]);
         let _ = std::fs::remove_dir_all(root);
     }
 }

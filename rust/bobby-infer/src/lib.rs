@@ -118,6 +118,11 @@ impl HttpLlm {
         let http = reqwest::Client::builder().timeout(Duration::from_secs(20)).build().expect("reqwest client");
         Self { base: trim(base_url), http }
     }
+    /// For long jobs (a meeting summary), where 20 s is not a sign of a saturated GPU.
+    pub fn with_timeout(base_url: &str, timeout: Duration) -> Self {
+        let http = reqwest::Client::builder().timeout(timeout).build().expect("reqwest client");
+        Self { base: trim(base_url), http }
+    }
     fn url(&self) -> String {
         format!("{}/v1/chat/completions", self.base)
     }

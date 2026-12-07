@@ -15,5 +15,7 @@ pub mod receive;
 pub mod caps;
 pub mod speech;
 pub mod alone;
+pub mod meeting;
+pub mod meeting_glue;
 
 pub use client::{run, Bot};

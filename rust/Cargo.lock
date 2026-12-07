@@ -527,7 +527,7 @@ dependencies = [
 
 [[package]]
 name = "bobby-app"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "axum",
  "bobby-audio",
@@ -589,7 +589,9 @@ version = "0.1.0"
 dependencies = [
  "bobby-infer",
  "bobby-proto",
+ "chrono",
  "futures-util",
+ "hound",
  "reqwest 0.12.28",
  "rubato 5.1.0",
  "serde",

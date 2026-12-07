@@ -73,3 +73,6 @@ build/
 
 # Git worktrees of parallel work (folder rule)
 /.claude/worktrees/
+
+# Meeting transcripts and summaries (personal data: never committed)
+/_meetings/

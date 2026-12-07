@@ -280,9 +280,19 @@ impl VoiceHandler for Rx {
                     g.watchdog.packet(ssrc, mapped, now);
                 }
                 EventContext::VoiceTick(t) => {
+                    let meeting = self.0.bot.meeting.lock().unwrap().clone();
                     for (ssrc, data) in &t.speaking {
                         let user = g.ssrc_user.get(ssrc).copied();
                         if let (Some(user), Some(pcm)) = (user, &data.decoded_voice) {
+                            if let Some(m) = &meeting {
+                                let bot = &self.0.bot;
+                                if !m.knows(user.get()) && !crate::meeting_glue::is_bot(bot, user) {
+                                    m.set_name(user.get(), &crate::meeting_glue::name(bot, user));
+                                }
+                                if m.knows(user.get()) {
+                                    m.voice(user.get(), pcm, now);
+                                }
+                            }
                             events.extend(g.cutter.voice(user, pcm.clone(), now));
                         }
                     }
@@ -407,6 +417,14 @@ impl Shared {
             }
             Ok(Outcome { gate, transcript: Some(t) }) if !t.text.is_empty() => {
                 eprintln!("[heard] {}: \"{}\" ({}, whisper {} ms)", self.name(user), t.text, t.lang, t.ms);
+                // Meeting commands are served here, not by the brain (consent must never depend on the LLM).
+                if let Some(cmd) = crate::meeting::voice_command(&t.text) {
+                    let reply = crate::meeting_glue::command(bot, user, cmd, None).await;
+                    if !matches!(cmd, crate::meeting::Command::Start) || !reply.starts_with("Compte rendu lancé") {
+                        crate::speech::say(bot, reply, "fr".into(), bobby_proto::msg::Voice::Bobby, Some(user.to_string()));
+                    }
+                    return;
+                }
                 bot.send(ClientMsg::Heard {
                     utterance: self.next_utterance.fetch_add(1, Ordering::Relaxed),
                     user: user.to_string(),

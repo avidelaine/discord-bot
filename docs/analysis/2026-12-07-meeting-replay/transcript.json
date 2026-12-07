@@ -1,0 +1,132 @@
+[
+  {
+    "user": "1000",
+    "name": "Alice",
+    "start": 1.0497894,
+    "end": 8.2697894,
+    "text": "Bon, on commence. Le but aujourd'hui, c'est de décider la date de sortie de la version 2 et de répartir les tâches.",
+    "lang": "fr",
+    "stt_ms": 746,
+    "lag_ms": 1686
+  },
+  {
+    "user": "1001",
+    "name": "Marc",
+    "start": 9.0781513,
+    "end": 15.2381513,
+    "text": "De mon côté, le nouveau module de paiement est presque fini. Il me reste les tests de charge.",
+    "lang": "fr",
+    "stt_ms": 654,
+    "lag_ms": 1645
+  },
+  {
+    "user": "1000",
+    "name": "Alice",
+    "start": 15.9717224,
+    "end": 17.4917224,
+    "text": "Tu peux les terminer pour quand ?",
+    "lang": "fr",
+    "stt_ms": 508,
+    "lag_ms": 1436
+  },
+  {
+    "user": "1001",
+    "name": "Marc",
+    "start": 18.101955,
+    "end": 22.361955000000002,
+    "text": "je pense vendredi prochain si le serveur de test est disponible.",
+    "lang": "fr",
+    "stt_ms": 635,
+    "lag_ms": 1525
+  },
+  {
+    "user": "1002",
+    "name": "Sam",
+    "start": 23.2803751,
+    "end": 28.200375100000002,
+    "text": "Sorry, quick one in English.  The test server is booked until Wednesday, so Friday works for me.",
+    "lang": "en",
+    "stt_ms": 696,
+    "lag_ms": 1677
+  },
+  {
+    "user": "1000",
+    "name": "Alice",
+    "start": 29.019465,
+    "end": 33.359465,
+    "text": "Parfait. Alors, on décide de sortir la version 2 le 15 janvier.",
+    "lang": "fr",
+    "stt_ms": 733,
+    "lag_ms": 1719
+  },
+  {
+    "user": "1001",
+    "name": "Marc",
+    "start": 32.9795537,
+    "end": 34.959553699999994,
+    "text": "D'accord pour le 15 janvier.",
+    "lang": "fr",
+    "stt_ms": 468,
+    "lag_ms": 1389
+  },
+  {
+    "user": "1002",
+    "name": "Sam",
+    "start": 35.689296,
+    "end": 39.309295999999996,
+    "text": "I will update the documentation and the release notes before the 12th.",
+    "lang": "en",
+    "stt_ms": 770,
+    "lag_ms": 1740
+  },
+  {
+    "user": "1000",
+    "name": "Alice",
+    "start": 40.2290136,
+    "end": 46.4490136,
+    "text": "Merci Sam. Il reste une question ouverte. Est-ce qu'on garde l'ancienne interface pour les clients existants ?",
+    "lang": "fr",
+    "stt_ms": 653,
+    "lag_ms": 1612
+  },
+  {
+    "user": "1001",
+    "name": "Marc",
+    "start": 47.2631411,
+    "end": 50.923141099999995,
+    "text": "je ne sais pas, il faudrait demander à l'équipe commerciale.",
+    "lang": "fr",
+    "stt_ms": 698,
+    "lag_ms": 1687
+  },
+  {
+    "user": "1000",
+    "name": "Alice",
+    "start": 51.6408778,
+    "end": 57.5608778,
+    "text": "D'accord, je leur pose la question cette semaine. Marc, tu t'occupes aussi de la migration de la base de données ?",
+    "lang": "fr",
+    "stt_ms": 767,
+    "lag_ms": 1680
+  },
+  {
+    "user": "1001",
+    "name": "Marc",
+    "start": 58.1865129,
+    "end": 61.2465129,
+    "text": "Oui, je la prépare pour le 10 janvier.",
+    "lang": "fr",
+    "stt_ms": 591,
+    "lag_ms": 1544
+  },
+  {
+    "user": "1000",
+    "name": "Alice",
+    "start": 62.0568565,
+    "end": 70.4768565,
+    "text": "Très bien. Récapitulons. Sorti le 15 janvier, test de charge vendredi, documentation avant le 12. Merci à tous.",
+    "lang": "fr",
+    "stt_ms": 691,
+    "lag_ms": 1625
+  }
+]
